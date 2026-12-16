@@ -79,6 +79,25 @@ def log(line):
     try:
         with open(LOG_FILE, 'a', encoding='utf-8') as fh:
             fh.write(text + '\n')
+        trim_log()
+    except Exception:
+        pass
+
+
+LOG_MAX_BYTES = 200000
+LOG_KEEP_LINES = 300
+
+
+def trim_log():
+    """Keep commands.log small: once it passes the cap, keep the newest lines only."""
+    try:
+        if os.path.getsize(LOG_FILE) <= LOG_MAX_BYTES:
+            return
+        with open(LOG_FILE, encoding='utf-8', errors='replace') as fh:
+            lines = fh.read().splitlines()
+        keep = lines[-LOG_KEEP_LINES:]
+        with open(LOG_FILE, 'w', encoding='utf-8') as fh:
+            fh.write('\n'.join(keep) + '\n')
     except Exception:
         pass
 
@@ -112,7 +131,7 @@ def tunnel_link():
     return ''
 
 
-def recent_log(limit=12):
+def recent_log(limit=15):
     lines = [l for l in _read(LOG_FILE).splitlines() if l.strip()]
     return lines[-limit:]
 
