@@ -209,6 +209,7 @@ type ready.txt
 echo ==========================================================
 echo.
 echo They are in your clipboard as well, so you can paste them.
+echo The panel also has a ready message for your agent: press "copy the message" there.
 echo.
 echo Keep this window open while you use the bridge.
 echo To stop everything: press the stop button in the panel,

@@ -12,7 +12,8 @@ This is a small, readable Python script. It opens a local HTTP server on `127.0.
    - **cloudflared**, the tunnel program. If it is missing, it asks you first. Only if you say yes does it download it, once, into this folder.
    - **Port 8787**, in case an older copy is still running.
 3. It starts the bridge and the tunnel, waits for Cloudflare to hand over the public link, then shows you two lines and copies them to your clipboard.
-4. It opens a page in your browser with the link, the token, copy buttons, a **stop tunnel** button, and every command as it arrives.
+4. It opens a page in your browser with the link, the token, a **ready-written message for your agent**, a **stop tunnel** button, and every command as it arrives.
+   Press *copy the message for your agent* and send it as it is: it carries the link, the token, and the two lines that tell the agent how to use them. Nothing else to explain.
 
 ```
 LINK: https://something-something.trycloudflare.com
@@ -69,7 +70,8 @@ Press **stop tunnel** in the panel, or close both windows (the bridge and the tu
    - **cloudflared** بتاع النفق: لو مش موجود، بيسألك الأول. ومش بينزّله غير لما توافق، ومرة واحدة بس وبيفضل في الفولدر.
    - **البورت 8787**: لو نسخة قديمة شغالة عليه بيقولك تقفلها الأول.
 3. بيشغّل البرنامج والنفق، ويستنى كلاودفلير يدّيه اللينك، وبعدين يعرضلك السطرين وينسخهم على الكليبورد.
-4. بيفتحلك صفحة في المتصفح فيها اللينك والتوكن وأزرار النسخ وزرار **قفل النفق**، وكل أمر بيوصل.
+4. بيفتحلك صفحة في المتصفح فيها اللينك والتوكن وزرار **قفل النفق**، وكل أمر بيوصل.
+   وفيها كمان **رسالة جاهزة للمساعد**: دوس *انسخ الرسالة للمساعد* وابعتها زي ما هي، فيها اللينك والتوكن والسطرين اللي بيقولوا له يعمل إيه. مش محتاج تشرح حاجة.
 
 ابعت السطرين للمساعد بتاعك، ومتشاركهمش مع حد تاني.
 
