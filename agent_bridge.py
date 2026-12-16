@@ -21,6 +21,7 @@ import datetime
 import json
 import os
 import secrets
+import time
 import subprocess
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs
@@ -32,6 +33,7 @@ TIMEOUT = 120
 BASE = os.path.dirname(os.path.abspath(__file__))
 TOKEN_FILE = os.path.join(BASE, 'token.txt')
 LOG_FILE = os.path.join(BASE, 'commands.log')
+CHAT_FILE = os.path.join(BASE, 'chat.log')
 READY_FILE = os.path.join(BASE, 'ready.txt')
 PANEL_FILE = os.path.join(BASE, 'index.html')
 KEY_FILE = os.path.join(BASE, 'panel.key')
@@ -136,6 +138,43 @@ def recent_log(limit=15):
     return lines[-limit:]
 
 
+CHAT_KEEP = 200
+
+
+def add_chat(who, text):
+    """Append one chat line. who is 'you' (the person at the PC) or 'layla'."""
+    text = (text or '').strip()
+    if not text:
+        return False
+    entry = {'ts': datetime.datetime.now().strftime('%H:%M'), 'who': who, 'text': text[:4000]}
+    try:
+        with open(CHAT_FILE, 'a', encoding='utf-8') as fh:
+            fh.write(json.dumps(entry, ensure_ascii=False) + '\n')
+        lines = _read(CHAT_FILE).splitlines()
+        if len(lines) > CHAT_KEEP:
+            with open(CHAT_FILE, 'w', encoding='utf-8') as fh:
+                fh.write('\n'.join(lines[-CHAT_KEEP:]) + '\n')
+        return True
+    except Exception:
+        return False
+
+
+def recent_chat(limit=60):
+    out = []
+    for line in _read(CHAT_FILE).splitlines()[-limit:]:
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            out.append(json.loads(line))
+        except Exception:
+            continue
+    return out
+
+
+LAST_AGENT = 0.0
+LAST_AWAKE = 0.0
+
 class Handler(BaseHTTPRequestHandler):
     def _send(self, code, payload, ctype='application/json; charset=utf-8'):
         if isinstance(payload, (dict, list)):
@@ -151,7 +190,11 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def _authorised(self):
-        return self.headers.get('X-Token', '') == TOKEN
+        ok = self.headers.get('X-Token', '') == TOKEN
+        if ok:
+            global LAST_AGENT
+            LAST_AGENT = time.time()
+        return ok
 
     def _query(self):
         return parse_qs(urlparse(self.path).query)
@@ -178,12 +221,44 @@ class Handler(BaseHTTPRequestHandler):
                 'log': recent_log(),
             })
 
+        if path == '/chat':
+            if not key or key != PANEL_KEY:
+                return self._send(401, {'error': 'bad panel key'})
+            return self._send(200, {'messages': recent_chat(),
+                                    'awake': (time.time() - LAST_AWAKE) < 12})
+
         if not self._authorised():
             return self._send(401, {'error': 'bad token'})
         return self._send(200, {'ok': True, 'host': os.environ.get('COMPUTERNAME', '')})
 
     def do_POST(self):
         path = urlparse(self.path).path
+        if path == '/awake':
+            if not self._authorised():
+                return self._send(401, {'error': 'bad token'})
+            global LAST_AWAKE
+            LAST_AWAKE = time.time()
+            return self._send(200, {'ok': True, 'messages': recent_chat()})
+        if path == '/say':
+            if self._query().get('k', [''])[0] != PANEL_KEY:
+                return self._send(401, {'error': 'bad panel key'})
+            length = int(self.headers.get('Content-Length', '0'))
+            try:
+                data = json.loads(self.rfile.read(length) or b'{}')
+            except Exception:
+                return self._send(400, {'error': 'bad json'})
+            ok = add_chat('you', data.get('text', ''))
+            return self._send(200, {'ok': ok})
+        if path == '/reply':
+            if not self._authorised():
+                return self._send(401, {'error': 'bad token'})
+            length = int(self.headers.get('Content-Length', '0'))
+            try:
+                data = json.loads(self.rfile.read(length) or b'{}')
+            except Exception:
+                return self._send(400, {'error': 'bad json'})
+            ok = add_chat('layla', data.get('text', ''))
+            return self._send(200, {'ok': ok})
         if path == '/stop-tunnel':
             if self._query().get('k', [''])[0] != PANEL_KEY:
                 return self._send(401, {'error': 'bad panel key'})
