@@ -621,7 +621,7 @@ setInterval(refresh, 2000);
     tip = document.createElement('div');
     tip.className = 'tourtip';
     tip.innerHTML = '<span class="n">خطوة ' + (idx+1) + ' من ' + steps.length + '</span>' + st.text +
-      '<div class="row2"><button class="next">التالي</button><button class="skip">تخطي</button></div>';
+      '<div class="row2"><button class="next">' + (idx === steps.length - 1 ? 'إنهاء' : 'التالي') + '</button><button class="skip">تخطي</button></div>';
     document.body.appendChild(tip);
     var tw = 300, th = tip.offsetHeight;
     var top = r.bottom + 14;
