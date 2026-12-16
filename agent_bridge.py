@@ -10,6 +10,9 @@ computer while you keep the window open.
 * Every command is printed in the window and appended to commands.log.
 * The access token is generated once, stored in token.txt, and never leaves
   this folder. Do not commit token.txt anywhere.
+* The control panel (index.html) is served from here, so open
+  http://127.0.0.1:8787/?k=<panel key> to see the link, the token and the
+  commands as they happen. The panel key is in panel.key.
 
 Run:  python agent_bridge.py
 '''
@@ -20,6 +23,7 @@ import os
 import secrets
 import subprocess
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import urlparse, parse_qs
 
 HOST = '127.0.0.1'
 PORT = 8787
@@ -28,21 +32,41 @@ TIMEOUT = 120
 BASE = os.path.dirname(os.path.abspath(__file__))
 TOKEN_FILE = os.path.join(BASE, 'token.txt')
 LOG_FILE = os.path.join(BASE, 'commands.log')
+READY_FILE = os.path.join(BASE, 'ready.txt')
+PANEL_FILE = os.path.join(BASE, 'index.html')
+KEY_FILE = os.path.join(BASE, 'panel.key')
+
+
+def _read(path):
+    try:
+        with open(path, 'r', encoding='utf-8') as fh:
+            return fh.read()
+    except Exception:
+        return ''
 
 
 def load_token():
-    if os.path.exists(TOKEN_FILE):
-        with open(TOKEN_FILE, 'r', encoding='utf-8') as fh:
-            token = fh.read().strip()
-        if token:
-            return token
+    token = _read(TOKEN_FILE).strip()
+    if token:
+        return token
     token = secrets.token_urlsafe(24)
     with open(TOKEN_FILE, 'w', encoding='utf-8') as fh:
         fh.write(token)
     return token
 
 
+def load_key():
+    key = _read(KEY_FILE).strip()
+    if key:
+        return key
+    key = secrets.token_urlsafe(16)
+    with open(KEY_FILE, 'w', encoding='utf-8') as fh:
+        fh.write(key)
+    return key
+
+
 TOKEN = load_token()
+PANEL_KEY = load_key()
 
 
 def log(line):
@@ -59,11 +83,50 @@ def log(line):
         pass
 
 
+def stop_tunnel():
+    """Close the Cloudflare quick tunnel. The bridge itself keeps running."""
+    killed = False
+    try:
+        if os.name == 'nt':
+            subprocess.run('taskkill /F /IM cloudflared.exe', shell=True,
+                           capture_output=True, timeout=20)
+        else:
+            subprocess.run('pkill -f cloudflared', shell=True,
+                           capture_output=True, timeout=20)
+        killed = True
+    except Exception:
+        killed = False
+    try:
+        if os.path.exists(READY_FILE):
+            os.remove(READY_FILE)
+    except Exception:
+        pass
+    log('TUNNEL CLOSED by the panel' if killed else 'TUNNEL CLOSE FAILED')
+    return killed
+
+
+def tunnel_link():
+    for line in _read(READY_FILE).splitlines():
+        if line.upper().startswith('LINK:'):
+            return line.split(':', 1)[1].strip()
+    return ''
+
+
+def recent_log(limit=12):
+    lines = [l for l in _read(LOG_FILE).splitlines() if l.strip()]
+    return lines[-limit:]
+
+
 class Handler(BaseHTTPRequestHandler):
-    def _send(self, code, payload):
-        body = json.dumps(payload, ensure_ascii=False).encode('utf-8')
+    def _send(self, code, payload, ctype='application/json; charset=utf-8'):
+        if isinstance(payload, (dict, list)):
+            body = json.dumps(payload, ensure_ascii=False).encode('utf-8')
+        elif isinstance(payload, bytes):
+            body = payload
+        else:
+            body = str(payload).encode('utf-8')
         self.send_response(code)
-        self.send_header('Content-Type', 'application/json; charset=utf-8')
+        self.send_header('Content-Type', ctype)
         self.send_header('Content-Length', str(len(body)))
         self.end_headers()
         self.wfile.write(body)
@@ -71,12 +134,42 @@ class Handler(BaseHTTPRequestHandler):
     def _authorised(self):
         return self.headers.get('X-Token', '') == TOKEN
 
+    def _query(self):
+        return parse_qs(urlparse(self.path).query)
+
     def do_GET(self):
+        path = urlparse(self.path).path
+        key = self._query().get('k', [''])[0]
+
+        if path in ('/', '/index.html'):
+            page = _read(PANEL_FILE)
+            if not page:
+                return self._send(200, '<h1>index.html is missing next to agent_bridge.py</h1>',
+                                  'text/html; charset=utf-8')
+            return self._send(200, page, 'text/html; charset=utf-8')
+
+        if path == '/status':
+            if not key or key != PANEL_KEY:
+                return self._send(401, {'error': 'bad panel key'})
+            return self._send(200, {
+                'ok': True,
+                'link': tunnel_link(),
+                'token': TOKEN,
+                'host': os.environ.get('COMPUTERNAME', ''),
+                'log': recent_log(),
+            })
+
         if not self._authorised():
             return self._send(401, {'error': 'bad token'})
         return self._send(200, {'ok': True, 'host': os.environ.get('COMPUTERNAME', '')})
 
     def do_POST(self):
+        path = urlparse(self.path).path
+        if path == '/stop-tunnel':
+            if self._query().get('k', [''])[0] != PANEL_KEY:
+                return self._send(401, {'error': 'bad panel key'})
+            ok = stop_tunnel()
+            return self._send(200, {'ok': ok, 'link': ''})
         if not self._authorised():
             return self._send(401, {'error': 'bad token'})
         length = int(self.headers.get('Content-Length', '0'))
@@ -116,6 +209,7 @@ def main():
     print('Instinct PC Bridge')
     print('Listening on http://' + HOST + ':' + str(PORT))
     print('Token (keep it secret): ' + TOKEN)
+    print('Panel: http://' + HOST + ':' + str(PORT) + '/?k=' + PANEL_KEY)
     print('Every command will be printed here and saved to commands.log')
     print('Press Ctrl+C or close this window to stop.')
     print('')

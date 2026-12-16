@@ -1,0 +1,133 @@
+<!doctype html>
+<html dir="rtl" lang="ar">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Instinct PC Bridge</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:#eef2f8;font-family:"Segoe UI","Noto Sans Arabic",Tahoma,sans-serif;color:#0b1220;padding:32px 18px 48px}
+  .wrap{max-width:760px;margin:0 auto}
+  .top{display:flex;align-items:center;gap:14px;margin-bottom:6px;flex-wrap:wrap}
+  h1{font-size:30px;direction:ltr;letter-spacing:-.5px}
+  .pill{display:inline-flex;align-items:center;gap:8px;background:#e8f7ee;color:#15803d;border-radius:999px;padding:6px 14px;font-size:15px;font-weight:600}
+  .pill i{width:9px;height:9px;border-radius:50%;background:#22c55e;display:block}
+  .pill.off{background:#fef2f2;color:#b91c1c}.pill.off i{background:#ef4444}
+  .sub{color:#64748b;font-size:17px;margin-bottom:24px}
+  .box{background:#fff;border:1px solid #e3e8ef;border-radius:16px;padding:20px 22px;margin-bottom:14px;box-shadow:0 6px 18px rgba(15,23,42,.05)}
+  .lbl{font-size:15px;color:#64748b;margin-bottom:8px}
+  .row{display:flex;align-items:center;gap:10px}
+  .val{flex:1;background:#f8fafc;border:1px solid #dbe3ee;border-radius:10px;padding:12px 14px;font-family:ui-monospace,Consolas,monospace;font-size:17px;direction:ltr;text-align:left;overflow-x:auto;white-space:nowrap}
+  .val.tok{color:#b45309}
+  button{background:#2563eb;color:#fff;border:0;border-radius:10px;padding:12px 20px;font-size:16px;font-weight:600;cursor:pointer;font-family:inherit;white-space:nowrap}
+  button:hover{background:#1d4ed8}
+  button.ghost{background:#fff;border:1px solid #dbe3ee;color:#334155}
+  button.ghost:hover{background:#f8fafc}
+  .big{width:100%;margin-top:6px;padding:16px;font-size:19px;border-radius:12px}
+  button.danger{background:#fff;border:1px solid #fecaca;color:#b91c1c;width:100%;margin-top:10px;padding:14px;font-size:16px;border-radius:12px}
+  button.danger:hover{background:#fef2f2}
+  h2{font-size:18px;margin:26px 0 12px}
+  .log{background:#0b1220;border-radius:12px;padding:16px 18px;font-family:ui-monospace,Consolas,monospace;font-size:14px;color:#cbd5e1;direction:ltr;text-align:left;line-height:1.7;min-height:80px;white-space:pre-wrap}
+  .foot{margin-top:20px;color:#64748b;font-size:15px;line-height:1.8}
+  .warn{background:#fff7ed;border:1px solid #fed7aa;color:#9a3412;border-radius:12px;padding:14px 16px;font-size:15px;margin-bottom:14px;display:none}
+  .ok{background:#eff6ff;border:1px solid #bfdbfe;color:#1e40af;border-radius:12px;padding:12px 16px;font-size:14px;margin-bottom:14px;display:none}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <h1>Instinct PC Bridge</h1>
+    <span class="pill off" id="pill"><i></i><span id="pillText">بيتحمّل</span></span>
+  </div>
+  <div class="sub">انسخ السطرين دول وابعتهم للمساعد بتاعك.</div>
+
+  <div class="warn" id="warn">الصفحة دي مش شايفة البرنامج. اقفل الصفحة دي وشغّل start_all.bat من الفولدر، وهو هيفتحها لوحده.</div>
+  <div class="ok" id="ok"></div>
+
+  <div class="box">
+    <div class="lbl">اللينك</div>
+    <div class="row"><div class="val" id="link">—</div><button class="ghost" data-copy="link">نسخ</button></div>
+  </div>
+
+  <div class="box">
+    <div class="lbl">التوكن (متشاركوش مع حد)</div>
+    <div class="row"><div class="val tok" id="token">—</div><button class="ghost" data-copy="token">نسخ</button></div>
+  </div>
+
+  <button class="big" id="copyBoth">انسخ الاتنين مع بعض</button>
+  <button class="danger" id="stopTunnel">اقفل النفق (اللينك يبطل شغل)</button>
+
+  <h2>آخر الأوامر</h2>
+  <div class="log" id="log">—</div>
+
+  <div class="foot">عشان توقف كل حاجة: اقفل الصفحة دي والنوافذ السودا اللي فتحت.</div>
+</div>
+
+<script>
+const key = new URLSearchParams(location.search).get('k') || '';
+const $ = id => document.getElementById(id);
+
+function flash(msg){ const el=$('ok'); el.textContent=msg; el.style.display='block'; clearTimeout(el._t); el._t=setTimeout(()=>el.style.display='none',1800); }
+
+async function copy(text){
+  try { await navigator.clipboard.writeText(text); return true; }
+  catch(e){
+    const ta=document.createElement('textarea'); ta.value=text; document.body.appendChild(ta); ta.select();
+    try{ document.execCommand('copy'); }catch(_){}
+    document.body.removeChild(ta); return true;
+  }
+}
+
+let state = {link:'', token:''};
+
+async function refresh(){
+  if(!key) return;
+  try{
+    const r = await fetch('/status?k=' + encodeURIComponent(key), {cache:'no-store'});
+    if(!r.ok) throw new Error('bad');
+    const d = await r.json();
+    state.link = d.link || '';
+    state.token = d.token || '';
+    $('link').textContent = state.link || 'لسه مفيش لينك، استنى شوية';
+    $('token').textContent = state.token || '—';
+    $('log').textContent = (d.log && d.log.length) ? d.log.join('\n') : 'لسه مفيش أوامر.';
+    $('pill').className = 'pill'; $('pillText').textContent = 'شغّال';
+    $('warn').style.display='none';
+  }catch(e){
+    $('pill').className = 'pill off'; $('pillText').textContent = 'مش شغّال';
+    $('warn').style.display='block';
+  }
+}
+
+document.querySelectorAll('[data-copy]').forEach(b=>{
+  b.addEventListener('click', async ()=>{
+    const t = state[b.dataset.copy];
+    if(!t) return;
+    await copy(t);
+    flash('اتنسخ');
+  });
+});
+
+$('stopTunnel').addEventListener('click', async ()=>{
+  if(!key) return;
+  if(!confirm('تقفل النفق؟ اللينك هيبطل شغل والمساعد مش هيقدر يوصل للجهاز.')) return;
+  try{
+    await fetch('/stop-tunnel?k=' + encodeURIComponent(key), {method:'POST'});
+    state.link='';
+    $('link').textContent = 'النفق مقفول';
+    $('pill').className='pill off'; $('pillText').textContent='النفق مقفول';
+    flash('اتقفل');
+  }catch(e){ flash('معرفتش أقفله'); }
+});
+
+$('copyBoth').addEventListener('click', async ()=>{
+  if(!state.link && !state.token) return;
+  await copy('LINK: ' + state.link + '\nTOKEN: ' + state.token);
+  flash('اتنسخوا مع بعض');
+});
+
+refresh();
+setInterval(refresh, 2000);
+</script>
+</body>
+</html>
