@@ -90,6 +90,18 @@ LOG_MAX_BYTES = 200000
 LOG_KEEP_LINES = 300
 
 
+def _decode(data):
+    """Decode console output: UTF-8 first, then the Arabic and OEM code pages."""
+    if not data:
+        return ''
+    for enc in ('utf-8', 'cp1256', 'cp437', 'cp1252'):
+        try:
+            return data.decode(enc)
+        except UnicodeDecodeError:
+            continue
+    return data.decode('utf-8', errors='replace')
+
+
 def trim_log():
     """Keep commands.log small: once it passes the cap, keep the newest lines only."""
     try:
@@ -277,16 +289,17 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(400, {'error': 'no cmd'})
         log('RUN  ' + cmd.replace('\n', ' ; ')[:500])
         try:
+            full = 'chcp 65001>nul & ' + cmd
             proc = subprocess.run(
-                cmd, shell=True, cwd=cwd, timeout=TIMEOUT,
-                capture_output=True, text=True, errors='replace',
+                full, shell=True, cwd=cwd, timeout=TIMEOUT,
+                capture_output=True, text=False,
                 stdin=subprocess.DEVNULL,
             )
             log('DONE rc=' + str(proc.returncode))
             return self._send(200, {
                 'rc': proc.returncode,
-                'out': proc.stdout[-20000:],
-                'err': proc.stderr[-8000:],
+                'out': _decode(proc.stdout)[-20000:],
+                'err': _decode(proc.stderr)[-8000:],
             })
         except subprocess.TimeoutExpired:
             log('TIMEOUT')
